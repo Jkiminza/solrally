@@ -13,14 +13,14 @@
   globalThis.__SOLRALLY_STAKES_ADDRESS =
     globalThis.__SOLRALLY_STAKES_ADDRESS || '';
 </script>
-<script src="/db.js?v=117"></script>
+<script src="/db.js?v=118"></script>
 <script>
   var Module = {
     canvas: "canvas",
     noInitialRun: true,
 
     locateFile: function (path, prefix) {
-      return prefix + path + (path.endsWith('.wasm') ? '?v=151' : '');
+      return prefix + path + (path.endsWith('.wasm') ? '?v=153' : '');
     },
     onRuntimeInitialized: function () {
       globalThis.ready = true;
@@ -56,8 +56,8 @@ Module.SOLRALLY_DATADIR = '/data';
     })();
   }
 </script>
-<script src="/game/solrally.js?v=152"></script>
-    <script src="script.js?v=192" type="module" defer></script>
+<script src="/game/solrally.js?v=155"></script>
+    <script src="script.js?v=196" type="module" defer></script>
     <script type="module">
       import { init } from '/privy-auth.js?v=21';
       init('game');

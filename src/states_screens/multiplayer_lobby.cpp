@@ -14,6 +14,7 @@
 #include "io/file_manager.hpp"
 #include "karts/kart_properties.hpp"
 #include "karts/kart_properties_manager.hpp"
+#include "race/race_manager.hpp"
 #include "states_screens/state_manager.hpp"
 #include "tracks/track.hpp"
 #include "tracks/track_manager.hpp"
@@ -62,10 +63,12 @@ MultiplayerLobby::MultiplayerLobby() : Screen("multiplayer_lobby.stkgui")
     m_browse_status = NULL; m_browse_detail = NULL; m_rooms = NULL;
     m_room_icons = NULL; m_browse_empty_icon = NULL;
     m_browse_empty_title = NULL; m_browse_empty_hint = NULL;
-    m_create_status = NULL; m_room_name = NULL; m_is_public = NULL;
-    m_auto_start = NULL; m_track = NULL; m_laps = NULL; m_quality = NULL;
-    m_seats = NULL; m_mode = NULL; m_time_target = NULL; m_stake = NULL;
-    m_track_preview = NULL;
+    m_create_status = NULL; m_create_step_label = NULL;
+    for (int i = 0; i < 3; i++) m_create_steps[i] = NULL;
+    m_room_name = NULL; m_is_public = NULL;
+    m_auto_start = NULL; m_track_grid = NULL; m_difficulty = NULL;
+    m_gamemode = NULL; m_laps = NULL;
+    m_seats = NULL; m_time_target = NULL; m_stake = NULL;
     m_kart_status = NULL; m_karts = NULL;
     m_room_title = NULL; m_room_status = NULL; m_countdown = NULL;
     m_room_code = NULL; m_track_info = NULL; m_host_info = NULL;
@@ -75,10 +78,21 @@ MultiplayerLobby::MultiplayerLobby() : Screen("multiplayer_lobby.stkgui")
     m_focus_rooms = false;
     m_last_room_selection = -2;
     m_view = VIEW_LANDING;
+    m_resume_view = VIEW_LANDING;
     m_pending = PENDING_NONE;
+    m_pending_room.laps = 3;
+    m_pending_room.seats = 4;
+    m_pending_room.time_target = 0;
+    m_pending_room.stake_usdc = 0;
+    m_pending_room.is_public = true;
+    m_pending_room.auto_start = false;
+    m_pending_room.mode = "race";
+    m_pending_room.quality = "low";
+    m_pending_room.entry = "free";
     m_last_in_room = false;
     m_last_phase = "";
     m_create_step = 0;
+    m_create_defaults_applied = false;
     m_text_colors_overridden = false;
 
     // GUIEngine::switchToScreen() only shows registered screens.
@@ -151,17 +165,20 @@ void MultiplayerLobby::loadedFromFile()
     m_browse_empty_hint = getWidget<GUIEngine::LabelWidget>("browse_empty_hint");
 
     m_create_status = getWidget<GUIEngine::LabelWidget>("create_status");
+    m_create_step_label = getWidget<GUIEngine::LabelWidget>("create_step_label");
+    m_create_steps[0] = getWidget<GUIEngine::Widget>("create_step_name");
+    m_create_steps[1] = getWidget<GUIEngine::Widget>("create_step_track");
+    m_create_steps[2] = getWidget<GUIEngine::Widget>("create_step_mode");
     m_room_name = getWidget<GUIEngine::TextBoxWidget>("room_name");
     m_is_public = getWidget<GUIEngine::CheckBoxWidget>("is_public");
     m_auto_start = getWidget<GUIEngine::CheckBoxWidget>("auto_start");
-    m_track = getWidget<GUIEngine::SpinnerWidget>("track");
+    m_track_grid = getWidget<GUIEngine::DynamicRibbonWidget>("tracks");
+    m_difficulty = getWidget<GUIEngine::RibbonWidget>("difficulty");
+    m_gamemode = getWidget<GUIEngine::DynamicRibbonWidget>("gamemode");
     m_laps = getWidget<GUIEngine::SpinnerWidget>("laps");
-    m_quality = getWidget<GUIEngine::SpinnerWidget>("quality");
     m_seats = getWidget<GUIEngine::SpinnerWidget>("seats");
-    m_mode = getWidget<GUIEngine::SpinnerWidget>("mode");
     m_time_target = getWidget<GUIEngine::SpinnerWidget>("time_target");
     m_stake = getWidget<GUIEngine::SpinnerWidget>("stake");
-    m_track_preview = getWidget<GUIEngine::IconButtonWidget>("track_preview");
 
     m_kart_status = getWidget<GUIEngine::LabelWidget>("kart_status");
     m_karts = getWidget<GUIEngine::DynamicRibbonWidget>("karts");
@@ -179,20 +196,24 @@ void MultiplayerLobby::loadedFromFile()
     m_result_list = getWidget<GUIEngine::ListWidget>("result_list");
 
     m_track_ids.clear();
-    if (m_track != NULL && track_manager != NULL)
+    if (m_track_grid != NULL && track_manager != NULL)
     {
-        m_track->clearLabels();
+        m_track_grid->clearItems();
         for (unsigned int i = 0; i < track_manager->getNumberOfTracks(); i++)
         {
             const Track* t = track_manager->getTrack(i);
             if (t == NULL) continue;
             m_track_ids.push_back(t->getIdent());
-            m_track->addLabel(t->getName());
+            m_track_grid->addItem(t->getName(), t->getIdent(),
+                t->getScreenshotFile(), 0,
+                GUIEngine::IconButtonWidget::ICON_PATH_TYPE_ABSOLUTE);
         }
         if (!m_track_ids.empty())
         {
+            std::string initial = m_track_ids[0];
             for (size_t i = 0; i < m_track_ids.size(); i++)
-                if (m_track_ids[i] == "ravenbridge_mansion") { m_track->setValue((int)i); break; }
+                if (m_track_ids[i] == "ravenbridge_mansion") { initial = m_track_ids[i]; break; }
+            m_initial_track = initial;
         }
     }
 
@@ -211,13 +232,13 @@ void MultiplayerLobby::loadedFromFile()
                              0, GUIEngine::IconButtonWidget::ICON_PATH_TYPE_ABSOLUTE);
         }
     }
-    if (m_quality != NULL)
+    if (m_difficulty != NULL)
     {
-        m_quality->clearLabels();
-        m_quality->addLabel(_("Low"));
-        m_quality->addLabel(_("Medium"));
-        m_quality->addLabel(_("High"));
-        m_quality->setValue(0);
+        // Mirror the singleplayer default difficulty, clamped to the three
+        // ribbons this screen offers.
+        int difficulty = UserConfigParams::m_difficulty;
+        if (difficulty < 0 || difficulty > 2) difficulty = 1;
+        m_difficulty->setSelection(difficulty, PLAYER_ID_GAME_MASTER);
     }
     if (m_seats != NULL)
     {
@@ -228,12 +249,19 @@ void MultiplayerLobby::loadedFromFile()
         m_seats->addLabel(_("8"));
         m_seats->setValue(1);
     }
-    if (m_mode != NULL)
+    if (m_gamemode != NULL)
     {
-        m_mode->clearLabels();
-        m_mode->addLabel(_("Race"));
-        m_mode->addLabel(_("Lap Trial"));
-        m_mode->setValue(0);
+        m_gamemode->clearItems();
+
+        irr::core::stringw race = irr::core::stringw(_("Race")) + L"\n";
+        race += _("Weapons allowed - may the fastest racer win!");
+        m_gamemode->addItem(race, "race",
+            RaceManager::getIconOf(RaceManager::MINOR_MODE_NORMAL_RACE));
+
+        irr::core::stringw lap_trial = irr::core::stringw(_("Lap Trial")) + L"\n";
+        lap_trial += _("Complete as many laps as possible before time runs out.");
+        m_gamemode->addItem(lap_trial, "lap_trial",
+            RaceManager::getIconOf(RaceManager::MINOR_MODE_LAP_TRIAL));
     }
     if (m_time_target != NULL)
     {
@@ -300,6 +328,22 @@ void MultiplayerLobby::init()
 
     // The ribbon needs its final geometry, which is only available here.
     if (m_karts != NULL && !m_kart_ids.empty()) m_karts->updateItemDisplay();
+    if (m_track_grid != NULL && !m_track_ids.empty())
+    {
+        m_track_grid->updateItemDisplay();
+        // Only seed the wizard once; resuming here (e.g. after backing out of
+        // the kart picker) must keep the host's track choice.
+        if (!m_create_defaults_applied && !m_initial_track.empty())
+            m_track_grid->setSelection(m_initial_track,
+                PLAYER_ID_GAME_MASTER, false);
+    }
+    if (m_gamemode != NULL && !m_gamemode->getItems().empty())
+    {
+        m_gamemode->updateItemDisplay();
+        if (!m_create_defaults_applied)
+            m_gamemode->setSelection("race", PLAYER_ID_GAME_MASTER, false);
+    }
+    m_create_defaults_applied = true;
     refreshKartLocks();
 
     // Active Rooms status/selection icons. The bank is owned by this screen
@@ -330,7 +374,11 @@ void MultiplayerLobby::init()
         m_rooms->setIcons(m_room_icons, 1.8f);
     }
 
-    setView(VIEW_LANDING);
+    // Resume on the lobby view when the kart picker handed control back here;
+    // otherwise start on the multiplayer landing.
+    const View initial_view = m_resume_view;
+    m_resume_view = VIEW_LANDING;
+    setView(initial_view);
     m_pending = PENDING_NONE;
     const std::string invite = MultiplayerBridge::getInviteCode();
     if (!invite.empty() && m_code != NULL && m_code->getText().empty())
@@ -353,6 +401,9 @@ void MultiplayerLobby::tearDown()
 void MultiplayerLobby::setView(View view)
 {
     m_view = view;
+    // Leaving the create/lobby flow cancels any pending create/join action so
+    // a later kart confirm cannot fire a stale one.
+    if (view == VIEW_LANDING) m_pending = PENDING_NONE;
     for (int i = 0; i < 6; i++)
     {
         if (m_views[i] == NULL) continue;
@@ -361,7 +412,7 @@ void MultiplayerLobby::setView(View view)
     }
     if (view == VIEW_CREATE)
     {
-        const bool lap_trial = m_mode != NULL && m_mode->getValue() == 1;
+        const bool lap_trial = modeIsLapTrial();
         if (m_time_target != NULL) m_time_target->setActive(lap_trial);
         if (m_laps != NULL) m_laps->setActive(!lap_trial);
     }
@@ -388,8 +439,17 @@ void MultiplayerLobby::setStatus(const std::string& text)
 std::string MultiplayerLobby::enteredRoomName() const
 {
     if (m_room_name == NULL) return std::string();
-    return trimmedRoomName(StringUtils::wideToUtf8(m_room_name->getText()));
+    const irr::core::stringw wtext = m_room_name->getText();
+    const std::string u8 = StringUtils::wideToUtf8(wtext);
+    return trimmedRoomName(u8);
 }   // enteredRoomName
+
+// ---------------------------------------------------------------------------
+void MultiplayerLobby::setRoomName(const std::string& name)
+{
+    if (m_room_name == NULL) return;
+    m_room_name->setText(StringUtils::toWString(name));
+}   // setRoomName
 
 // ---------------------------------------------------------------------------
 std::string MultiplayerLobby::playerName() const
@@ -420,18 +480,53 @@ std::string MultiplayerLobby::identity() const
 }   // identity
 
 // ---------------------------------------------------------------------------
+std::string MultiplayerLobby::selectedTrackId()
+{
+    if (m_track_grid != NULL)
+    {
+        const std::string id =
+            m_track_grid->getSelectionIDString(PLAYER_ID_GAME_MASTER);
+        if (!id.empty() && id != GUIEngine::RibbonWidget::NO_ITEM_ID)
+            return id;
+    }
+    return "ravenbridge_mansion";
+}   // selectedTrackId
+
+// ---------------------------------------------------------------------------
+std::string MultiplayerLobby::selectedQuality()
+{
+    // Only the low texture tier ships with the web build, so every room is
+    // created on that pack. The difficulty ribbon is a local gameplay
+    // preference, not a pack selector.
+    return "low";
+}   // selectedQuality
+
+// ---------------------------------------------------------------------------
+std::string MultiplayerLobby::selectedMode()
+{
+    if (m_gamemode != NULL)
+    {
+        const std::string id =
+            m_gamemode->getSelectionIDString(PLAYER_ID_GAME_MASTER);
+        if (id == "lap_trial") return "lap_trial";
+    }
+    return "race";
+}   // selectedMode
+
+// ---------------------------------------------------------------------------
+bool MultiplayerLobby::modeIsLapTrial()
+{
+    return selectedMode() == "lap_trial";
+}   // modeIsLapTrial
+
+// ---------------------------------------------------------------------------
 void MultiplayerLobby::refreshPreview()
 {
-    if (m_track == NULL || track_manager == NULL) return;
-    int index = m_track->getValue();
-    if (index < 0 || index >= (int)m_track_ids.size()) return;
-    const Track* track = track_manager->getTrack(m_track_ids[index]);
+    if (m_lobby_preview == NULL || track_manager == NULL) return;
+    const Track* track = track_manager->getTrack(selectedTrackId());
     if (track == NULL) return;
-    const std::string image = track->getScreenshotFile();
-    if (m_track_preview != NULL)
-        m_track_preview->setImage(image, GUIEngine::IconButtonWidget::ICON_PATH_TYPE_ABSOLUTE);
-    if (m_lobby_preview != NULL)
-        m_lobby_preview->setImage(image, GUIEngine::IconButtonWidget::ICON_PATH_TYPE_ABSOLUTE);
+    m_lobby_preview->setImage(track->getScreenshotFile(),
+        GUIEngine::IconButtonWidget::ICON_PATH_TYPE_ABSOLUTE);
 }   // refreshPreview
 
 // ---------------------------------------------------------------------------
@@ -664,9 +759,9 @@ void MultiplayerLobby::refreshUi()
     m_last_in_room = in_room;
     m_last_phase = phase;
 
-    // Match the spinner to the host's current track selection.
-    for (size_t i = 0; i < m_track_ids.size(); i++)
-        if (m_track_ids[i] == track && m_track != NULL) { m_track->setValue((int)i); break; }
+    // Match the grid to the host's current track selection.
+    if (m_track_grid != NULL && !m_track_ids.empty())
+        m_track_grid->setSelection(track, PLAYER_ID_GAME_MASTER, false);
     if (m_laps != NULL && laps >= 1 && laps <= 9) m_laps->setValue(laps);
     refreshPreview();
 
@@ -792,6 +887,13 @@ void MultiplayerLobby::chooseKartThen(Pending action, const std::string& code)
 {
     m_pending = action;
     m_pending_code = code;
+    // Capture the create form now: pushing the kart picker clears the Irrlicht
+    // GUI, which nulls every lobby widget element. Reading them afterwards
+    // would dereference a null element and crash the wasm module.
+    capturePendingRoom();
+    // If the host backs out of the picker, resume on the view that launched it
+    // (the create form) instead of dropping back to the multiplayer landing.
+    m_resume_view = m_view;
     refreshKartLocks();
     // Kart choice now runs through the singleplayer-style kart picker. The
     // lobby's own kart view (and its "pick a kart, then confirm" step) is no
@@ -804,94 +906,143 @@ void MultiplayerLobby::chooseKartThen(Pending action, const std::string& code)
 }   // chooseKartThen
 
 // ---------------------------------------------------------------------------
+void MultiplayerLobby::capturePendingRoom()
+{
+    // Only call while the lobby screen is the current one: these widgets have
+    // live Irrlicht elements only then.
+    m_pending_room.room_name   = enteredRoomName();
+    m_pending_room.player_name = playerName();
+    m_pending_room.identity    = identity();
+    m_pending_room.track       = selectedTrackId();
+    m_pending_room.quality     = selectedQuality();
+    m_pending_room.mode        = selectedMode();
+    m_pending_room.laps        = m_laps != NULL ? m_laps->getValue() : 3;
+    m_pending_room.seats       = m_seats != NULL ? seatsValue(m_seats->getValue()) : 4;
+    const bool lap_trial       = m_pending_room.mode == "lap_trial";
+    m_pending_room.time_target =
+        (m_time_target != NULL && lap_trial)
+            ? (m_time_target->getValue() + 1) * 60 : 0;
+    m_pending_room.stake_usdc  = m_stake != NULL ? m_stake->getValue() : 0;
+    m_pending_room.is_public   = m_is_public == NULL || m_is_public->getState();
+    m_pending_room.auto_start  =
+        m_auto_start != NULL && m_auto_start->getState();
+    const bool entry_on        = m_entry != NULL && m_entry->getValue() == 1;
+    m_pending_room.entry       =
+        (entry_on || m_pending_room.stake_usdc > 0) ? "staked" : "free";
+}   // capturePendingRoom
+
+// ---------------------------------------------------------------------------
 void MultiplayerLobby::proceedAfterKartChoice(const std::string& kart)
 {
     MultiplayerBridge::uiSetKart(kart);
 
     const Pending action = m_pending;
     m_pending = PENDING_NONE;
+    const PendingRoom room = m_pending_room;
+    bool dispatched = true;
+    bool need_step0 = false;
+
     switch (action)
     {
         case PENDING_CREATE:
         {
-            const std::string room_name = enteredRoomName();
-            if (room_name.empty())
+            if (room.room_name.empty())
             {
-                setView(VIEW_CREATE);
-                setStatus("Enter a room name before creating.");
+                dispatched = false;
+                need_step0 = true;
                 break;
             }
-            const std::string mode =
-                m_mode != NULL && m_mode->getValue() == 1 ? "lap_trial" : "race";
-            const int time_target = m_time_target != NULL && mode == "lap_trial"
-                ? (m_time_target->getValue() + 1) * 60 : 0;
-            const int stake_usdc = m_stake != NULL ? m_stake->getValue() : 0;
-            const std::string entry =
-                (m_entry != NULL && m_entry->getValue() == 1) || stake_usdc > 0
-                    ? "staked" : "free";
             MultiplayerBridge::uiCreateRoom(
-                playerName(),
-                room_name,
-                m_is_public == NULL || m_is_public->getState(),
-                m_seats != NULL ? seatsValue(m_seats->getValue()) : 4,
-                m_track != NULL && m_track->getValue() < (int)m_track_ids.size()
-                    ? m_track_ids[m_track->getValue()] : "ravenbridge_mansion",
-                m_quality != NULL ? qualityId(m_quality->getValue()) : "low",
-                m_laps != NULL ? m_laps->getValue() : 3,
-                m_auto_start != NULL && m_auto_start->getState(),
-                kart, identity(), mode, time_target, stake_usdc, entry);
+                room.player_name, room.room_name, room.is_public, room.seats,
+                room.track, room.quality, room.laps, room.auto_start,
+                kart, room.identity, room.mode, room.time_target,
+                room.stake_usdc, room.entry);
             break;
         }
         case PENDING_JOIN:
-            MultiplayerBridge::uiJoinRoom(m_pending_code, playerName(),
-                m_quality != NULL ? qualityId(m_quality->getValue()) : "low", identity(),
-                m_entry != NULL && m_entry->getValue() == 1 ? "staked" : "free");
+            MultiplayerBridge::uiJoinRoom(m_pending_code, room.player_name,
+                room.quality, room.identity, room.entry);
             break;
         case PENDING_QUICK_JOIN:
-            MultiplayerBridge::uiQuickJoin(playerName(),
-                m_quality != NULL ? qualityId(m_quality->getValue()) : "low", identity(),
-                m_entry != NULL && m_entry->getValue() == 1 ? "staked" : "free");
+            MultiplayerBridge::uiQuickJoin(room.player_name, room.quality,
+                room.identity, room.entry);
             break;
         default:
-            setView(VIEW_LOBBY);
             break;
     }
+
+    // The picker is its own screen. Bring the lobby back to the top so the
+    // host lands on the room panel (or back on the create form if validation
+    // failed) instead of being stranded on the kart screen. Do this before
+    // touching any lobby widget, since switching back recreates their
+    // Irrlicht elements.
+    if (GUIEngine::getCurrentScreen() != this)
+    {
+        m_resume_view = m_view;
+        if (GUIEngine::getCurrentScreen() ==
+            MultiplayerKartSelection::getShared())
+        {
+            StateManager::get()->popMenu();
+        }
+        else
+        {
+            StateManager::get()->replaceTopMostScreen(this, GUIEngine::MENU);
+        }
+    }
+
+    if (need_step0)
+    {
+        setView(VIEW_CREATE);
+        setCreateStep(0);
+        setStatus("Enter a room name before creating.");
+        return;
+    }
+    if (dispatched) setView(VIEW_LOBBY);
 }   // proceedAfterKartChoice
 
 // ---------------------------------------------------------------------------
 void MultiplayerLobby::setCreateStep(int step)
 {
+    if (step < 0) step = 0;
+    if (step > 2) step = 2;
     m_create_step = step;
 
-    const auto setW = [](GUIEngine::Widget* w, bool v) { if (w != NULL) w->setVisible(v); };
-    const bool in_create = (m_view == VIEW_CREATE);
-    const bool lap_trial = (m_mode != NULL && m_mode->getValue() == 1);
-
-    if (in_create)
+    const auto setW = [](GUIEngine::Widget* w, bool v)
     {
-        // Shared create-screen chrome.
-        setW(m_create_status, true);
-        setW(getWidget<GUIEngine::ButtonWidget>("create_go"), true);
-        setW(getWidget<GUIEngine::ButtonWidget>("create_back"), true);
-    }
+        if (w == NULL) return;
+        w->setVisible(v);
+        w->setActive(v);
+    };
+    const bool in_create = (m_view == VIEW_CREATE);
+    const bool lap_trial = modeIsLapTrial();
 
-    // Step 0: room name.
-    setW(m_room_name, in_create && step == 0);
-    setW(m_is_public, in_create && step == 0);
-    setW(m_auto_start, in_create && step == 0);
+    // Shared create-screen chrome.
+    setW(m_create_status, in_create);
+    GUIEngine::ButtonWidget* go =
+        getWidget<GUIEngine::ButtonWidget>("create_go");
+    setW(go, in_create);
+    setW(getWidget<GUIEngine::ButtonWidget>("create_back"), in_create);
+    if (go != NULL)
+        go->setText(step == 2 ? _("Choose Kart") : _("Continue"));
 
-    // Step 1: tracks (name done; laps / seats / quality are track-level).
-    setW(m_track, in_create && step == 1);
-    setW(m_laps, in_create && step == 1);
-    setW(m_seats, in_create && step == 1);
-    setW(m_quality, in_create && step == 1);
-    setW(m_track_preview, in_create && step == 1);
+    // One wizard step at a time; the panels mirror the singleplayer setup
+    // screens (room form, track grid, difficulty + gamemode ribbons).
+    for (int i = 0; i < 3; i++)
+        setW(m_create_steps[i], in_create && i == step);
 
-    // Step 2: mode / difficulty.
-    setW(m_mode, in_create && step == 2);
+    // Mode-dependent fields only matter on the last step.
     setW(m_time_target, in_create && step == 2 && lap_trial);
-    setW(m_stake, in_create && step == 2);
     setW(m_laps, in_create && step == 2 && !lap_trial);
+    setW(m_stake, in_create && step == 2);
+
+    if (m_create_step_label != NULL)
+    {
+        const irr::core::stringw text = step == 0
+            ? _("Step 1 of 3: room name")
+            : (step == 1 ? _("Step 2 of 3: choose a track")
+                         : _("Step 3 of 3: mode & difficulty"));
+        m_create_step_label->setText(text, false);
+    }
 
     if (step == 0) setStatus("Step 1 of 3: enter the room name");
     else if (step == 1) setStatus("Step 2 of 3: choose a track");
@@ -901,6 +1052,7 @@ void MultiplayerLobby::setCreateStep(int step)
 // ---------------------------------------------------------------------------
 void MultiplayerLobby::runPending()
 {
+    capturePendingRoom();
     std::string kart = m_karts != NULL
         ? m_karts->getSelectionIDString(PLAYER_ID_GAME_MASTER) : std::string();
     if (kart.empty())
@@ -1053,17 +1205,29 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
     }
     else if (name == "change_track")
     {
-        std::string track = m_track != NULL && m_track->getValue() < (int)m_track_ids.size()
-            ? m_track_ids[m_track->getValue()] : "ravenbridge_mansion";
-        MultiplayerBridge::uiSetTrack(track, m_laps != NULL ? m_laps->getValue() : 3);
+        MultiplayerBridge::uiSetTrack(selectedTrackId(),
+            m_laps != NULL ? m_laps->getValue() : 3);
     }
-    else if (name == "track")
+    else if (name == "tracks")
     {
         refreshPreview();
     }
-    else if (name == "mode")
+    else if (name == "difficulty")
     {
-        const bool lap_trial = m_mode != NULL && m_mode->getValue() == 1;
+        // Mirrors the singleplayer setup screen: remember the local
+        // difficulty. Room texture quality stays on the shipped pack.
+        if (m_difficulty != NULL)
+        {
+            const RaceManager::Difficulty difficulty =
+                RaceManager::convertDifficulty(
+                    m_difficulty->getSelectionIDString(PLAYER_ID_GAME_MASTER));
+            UserConfigParams::m_difficulty = difficulty;
+            RaceManager::get()->setDifficulty(difficulty);
+        }
+    }
+    else if (name == "gamemode")
+    {
+        const bool lap_trial = modeIsLapTrial();
         if (m_time_target != NULL) m_time_target->setActive(lap_trial);
         if (m_laps != NULL) m_laps->setActive(!lap_trial);
     }

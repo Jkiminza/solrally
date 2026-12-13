@@ -1,12 +1,12 @@
 import pako from "https://cdn.jsdelivr.net/npm/pako@2.1.0/+esm";
-import * as mp from "./multiplayer.js?v=126";
+import * as mp from "./multiplayer.js?v=129";
 
 let db = null;
 let db_name = "stk_db_v4";
 let store_name = "stk_store";
 let idbfs_mount = null;
 
-let data_version = 169;
+let data_version = 170;
 
 const self_version = new URL(import.meta.url).searchParams.get("v") || "0";
 function heal_stale_engine(message) {

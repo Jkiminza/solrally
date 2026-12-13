@@ -687,7 +687,10 @@ void MultiplayerBridge::publishLocalState()
     if (lw != NULL)
     {
         lap = lw->getLapForKart(kart->getWorldKartId());
-        if (s_last_lap > 0 && lap > s_last_lap)
+        // Report every crossing, including the first completed lap. The old
+        // `s_last_lap > 0` guard silently dropped lap 1 from the room's lap
+        // events and the persisted Lap Trial history.
+        if (lap > s_last_lap)
         {
             EM_ASM({
                 const api = globalThis.solrallyMp;
@@ -779,6 +782,27 @@ extern "C" void EMSCRIPTEN_KEEPALIVE solarallyOpenMultiplayerCreate()
 {
     openSolRallyMultiplayer();
 }   // solarallyOpenMultiplayerCreate
+
+// ---------------------------------------------------------------------------
+// Local verification helper: fills the create wizard's room-name box so an
+// automated run can walk name -> track -> mode -> kart without typing.
+extern "C" void EMSCRIPTEN_KEEPALIVE solrallyMpFillRoomName()
+{
+    MultiplayerLobby::getShared()->setRoomName("TEST ROOM");
+}   // solrallyMpFillRoomName
+
+// ---------------------------------------------------------------------------
+// Verification helper: returns true if the multiplayer lobby screen has been
+// fully initialized (widgets are available). The JS side can call this to
+// avoid calling other hooks before the screen is ready.
+extern "C" bool EMSCRIPTEN_KEEPALIVE solarallyLobbyReady()
+{
+    MultiplayerLobby* lobby = MultiplayerLobby::getShared();
+    if (lobby == NULL) return false;
+    // Check that the create step label widget has been populated (happens in
+    // loadedFromFile after the screen is fully initialized).
+    return lobby->isLoaded();
+}   // solarallyLobbyReady
 #endif
 
 // ---------------------------------------------------------------------------
@@ -803,6 +827,9 @@ extern "C" const char* EMSCRIPTEN_KEEPALIVE solarallyDumpLobbyUi()
         "copy_code", "change_track", "ready", "start", "close_room",
         "leave_room", "roster", "result_list",
         "landing_status", "create_status", "kart_status",
+        "create_step_label", "create_step_name", "create_step_track",
+        "create_step_mode", "room_name", "tracks", "difficulty", "gamemode",
+        "create_go", "create_back",
         "pill_karts", "pill_tracks", "pill_modes",
         "room_code_icon", "host_info_icon", "laps_info_icon"
     };

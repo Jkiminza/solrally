@@ -48,6 +48,8 @@
 #include "tracks/track_sector.hpp"
 #include "tracks/track.hpp"
 #include "utils/constants.hpp"
+#include "utils/multiplayer_bridge.hpp"
+#include "utils/night_bridge.hpp"
 #include "utils/string_utils.hpp"
 #include "utils/translation.hpp"
 
@@ -567,6 +569,34 @@ void LinearWorld::newLap(unsigned int kart_index)
                 video::SColor(255, 255, 255, 255), false);
         }
     } // end if new fastest lap
+
+    // Lap Trial is a timed run: every completed lap inside the time target is
+    // a record, not just the final best lap. Report local-player laps straight
+    // from the mode so single player and multiplayer share one lap table.
+    if (RaceManager::get()->isLapTrialMode() &&
+        kart_info.m_finished_laps > 0 &&
+        kart->getController()->isLocalPlayerController() &&
+        !kart->isGhostKart() &&
+        // A room-backed Lap Trial reports its laps through the browser client,
+        // which also knows the room code and the player's account identity.
+        !MultiplayerBridge::isActive())
+    {
+        Track *current_track = Track::getCurrentTrack();
+        const std::string track_id = RaceManager::get()->getTrackName();
+        const float elapsed = getClockMode() == CLOCK_COUNTDOWN
+            ? std::max(0.0f, RaceManager::get()->getTimeTarget() - getTime())
+            : getTime();
+        NightBridge::submitLapTrialLap(
+            current_track ? StringUtils::wideToUtf8(current_track->getName())
+                          : track_id,
+            track_id,
+            StringUtils::wideToUtf8(kart->getName()),
+            StringUtils::wideToUtf8(kart->getController()->getName()),
+            kart_info.m_finished_laps,
+            stk_config->ticks2Time(ticks_per_lap) * 1000.0f,
+            elapsed * 1000.0f,
+            (int)RaceManager::get()->getTimeTarget());
+    }
 
     kart_info.m_lap_start_ticks = getTimeTicks();
     kart->getController()->newLap(kart_info.m_finished_laps);

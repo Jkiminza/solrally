@@ -812,10 +812,19 @@ void KartSelectionScreen::onUpdate(float delta)
 
 void KartSelectionScreen::playerConfirm(const int player_id)
 {
+    // Defensive: bridge/test callers (and screen transitions) can reach this
+    // before a PlayerKartWidget exists. Indexing m_kart_widgets then would
+    // read past the vector and crash the wasm module.
+    if (player_id < 0 || player_id >= (int)m_kart_widgets.size())
+        return;
+
     DynamicRibbonWidget* w = getWidget<DynamicRibbonWidget>("karts");
-    assert(w != NULL);
+    if (w == NULL)
+        return;
 
     const std::string selection = w->getSelectionIDString(player_id);
+    if (selection.empty() || selection == RibbonWidget::NO_ITEM_ID)
+        return;
 
     if (selection == RANDOM_KART_ID && w->getItems().size() == 1)
     { // Random kart only, do nothing
@@ -1085,6 +1094,11 @@ void KartSelectionScreen::updateKartWidgetModel(int widget_id,
 void KartSelectionScreen::addMultiplayerMessage()
 {
     Widget* fullarea = getWidget("playerskarts");
+    if (fullarea == NULL || fullarea->m_w <= 0 || fullarea->m_h <= 0)
+    {
+        removeMultiplayerMessage();
+        return;
+    }
     const int splitWidth = fullarea->m_w / 2;
     int message_x = 0;
     if (m_kart_widgets.size() == 1)

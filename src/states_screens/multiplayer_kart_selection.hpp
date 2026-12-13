@@ -24,8 +24,10 @@ public:
         return s_instance;
     }
 
+    virtual void init() OVERRIDE;
+
     /** Same path as the GUI's confirm button (used by the JS bridge). */
-    void confirmSelection() { playerConfirm(0); }
+    void confirmSelection();
 };   // MultiplayerKartSelection
 
 #endif

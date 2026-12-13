@@ -161,7 +161,7 @@ In one line: **C++/Irrlicht → Emscripten/WASM → vanilla JS static site**, wi
 - The game has been played end to end in two browser tabs at the same time: room created, second player joined, both readied, host started, both entered the same track, and remote kart state was received.
 - Quality is now fixed to the single shipped pack, so a tier mismatch can no longer occur.
 - The leaderboard and accounts run through same-origin `/api` functions once `NEON_CONN` is set; without it the game falls back to local storage.
-- The current cache version is `169` in `wasm/web/script.js` (with `?v=169` on asset chunks). Loader versions: `script.js?v=192`, `multiplayer.js?v=126`, `db.js?v=117`, `privy-auth.js?v=21`, `privy-login.js?v=15`, `privy-config.js?v=2`, and `solrally.js?v=152` (with `solrally.wasm`; both are served `no-store`, so the engine pair always matches). Comments are stripped from the browser-served JavaScript and inline scripts to limit what a visitor can read in DevTools. Dev overrides (`wasm/web/game/dev_assets.json`) can be applied locally for fast GUI iteration; repack after changing packed assets.
+- The current cache version is `170` in `wasm/web/script.js` (with `?v=170` on asset chunks). Loader versions: `script.js?v=196`, `multiplayer.js?v=129`, `db.js?v=118`, `privy-auth.js?v=21`, `privy-login.js?v=15`, `privy-config.js?v=2`, and `solrally.js?v=155` (with `solrally.wasm`; both are served `no-store`, so the engine pair always matches). Comments are stripped from the browser-served JavaScript and inline scripts to limit what a visitor can read in DevTools. Dev overrides (`wasm/web/game/dev_assets.json`) can be applied locally for fast GUI iteration; repack after changing packed assets.
 - The Arc staking escrow lives in `arc/` and targets testnet chain `5042002`; it is not deployed, so staked rooms report a clear "not live yet" message while free rooms keep working.
 - Privy uses an Ethereum embedded wallet only. The Privy dashboard still needs **Arc Testnet (5042002)** enabled before the embedded wallet can sign Arc transactions.
 - The live site is `https://arcrally.fun` (aliases: `https://solrally.vercel.app`, `https://stk-code-wasm.vercel.app`), deployed from `wasm/web` with its own `vercel.json` so COOP/COEP apply.
@@ -290,6 +290,8 @@ The loader downloads the selected data archive in numbered 20 MB chunks with a m
   | asset packs                | static host; cached in IndexedDB                  |
   | roster, ready, start       | Cloudflare Durable Object, one per room code      |
   | room mode, stake, results  | Durable Object; top-three staked payout plan      |
+  | room + lap history         | Neon Postgres (`mp_rooms`, `mp_room_players`, `lap_trial_laps`) |
+  | single-player Lap Trial    | Neon Postgres (`lap_trial_laps`, `scope = 'solo'`) |
   | staked USDC seats          | Arc escrow (`SolRallyStakes`), approved by the player |
   | agent arena runs           | in-memory state in the local Byte adapter         |
   | race results, leaderboard  | Neon Postgres (localStorage fallback)             |
@@ -578,11 +580,11 @@ The room screen lets you set your name, choose a free or staked entry, create a 
 
 A room runs either a normal lap race or a simultaneous **Lap Trial**. In Lap Trial every player starts together, races the same track until the room's time target expires, and the leaderboard ranks by completed laps, then distance down the track. In a staked room, staked seats share 1st 50% / 2nd 30% / 3rd 20% of the pot; free entrants keep their finishing position but never receive money.
 
-Create Room opens a small wizard: **Step 1 of 3** enter the room name (with **Public room** and **Auto-start** options), **Step 2 of 3** pick a track plus laps / seats / texture quality, **Step 3 of 3** choose the mode (Race or Lap Trial) and difficulty (time target or laps) / USDC stake. **Create Room** advances through the steps; **Back** steps back one step (step 1 falls back to the multiplayer home screen).
+Create Room opens a small wizard: **Step 1 of 3** enter the room name (with **Public room**, **Auto-start** and seat count), **Step 2 of 3** pick a track from the same thumbnail grid used by the singleplayer track screen, **Step 3 of 3** choose the difficulty ribbon and the game mode (Race or Lap Trial) in the singleplayer race-setup style, plus time target or laps and the USDC stake. **Create Room** advances through the steps; **Back** steps back one step (step 1 falls back to the multiplayer home screen).
 
-After the last step the host proceeds to the kart selection step and the room is created on confirm; joining players skip the wizard and go straight to the kart step.
+After the last step the host continues to the singleplayer-style kart picker and the room is created on confirm; joining players skip the wizard and go straight to the kart picker.
 
-Create Room selectors have visible left/right arrows: choose a loaded track and either **Race** (set laps) or **Lap Trial** (set 1–15 minutes, default 3). The unrelated laps/minutes control is disabled for the selected mode, including when returning to the form.
+The track step shows the loaded tracks as thumbnail cards. The mode step mirrors the singleplayer setup screen: the difficulty ribbon (Easy / Difficult / Hard) sets the local difficulty preference, and Race uses the lap count while Lap Trial uses a 1–15 minute target (default 3). The unrelated laps/minutes control is disabled for the selected mode, including when returning to the form. Every room uses the single shipped texture pack.
 
 Quick Jump, room creation and joining run the singleplayer-style kart
 selection screen; the lobby no longer carries its own separate "pick a kart,
@@ -665,6 +667,29 @@ Byte only accepts a public HTTPS origin and an upload token from `/games`, so th
   cannot race the same name into the table.
 - The nickname used for records is stored locally as well.
 
+### Room and Lap Trial history
+
+The live room still belongs to its Cloudflare Durable Object, but the game also
+writes a durable history through the same-origin `/api/records` function
+(`wasm/web/lib/records.js`). The browser posts lifecycle events as they happen,
+so the record survives after a room closes and works even when the creator
+never reached the Worker:
+
+| table             | what it keeps                                                        |
+|-------------------|----------------------------------------------------------------------|
+| `mp_rooms`        | code, room name, mode, track id/name, laps or time target, quality, seat count, public flag, entry/stake, creator and creation/start/close timestamps |
+| `mp_room_players` | one row per participant: name, identity, chosen kart and kart-picked time, join time, finish time, laps, progress and finishing position |
+| `lap_trial_laps`  | every completed Lap Trial lap, with `scope` = `solo` or `multiplayer`, room code (when online), player, track, kart, lap number, lap time and elapsed time inside the time target |
+
+Events written while a room runs are `room_create`, `room_players` (roster and
+kart picks), `room_start`, `mp_lap`, `room_results`, and `room_close`.
+Single-player Lap Trial laps are submitted by the engine from
+`LinearWorld::newLap`; multiplayer laps are submitted by the client that
+completed them. Reads are available from `GET /api/records?code=CODE` (room,
+participants and laps) and `GET /api/records` (the 50 most recent rooms).
+Writes are best-effort: a record failure never interrupts a race, and the
+schema is created lazily with `CREATE TABLE IF NOT EXISTS`.
+
 The `mode` column and the kart-name backfill were applied with
 `db/migrations/2026-12-08_leaderboard_mode.sql`; it is idempotent and can be
 re-run against any copy of the table.
@@ -686,6 +711,7 @@ because the browser never saw it.
 - **Free multiplayer:** create a free room, join from a second tab, ready up, start, and confirm both enter the same track and mode.
 - **Lap Trial room:** create a Lap Trial room with a short time target, start with two players, and confirm the results rank by completed laps then distance.
 - **Staked room gating:** without `__SOLRALLY_STAKES_ADDRESS`, creating a staked seat should report that staking is not live yet; free rooms must still work.
+- **Room records:** create a room in two tabs, pick karts, run a short Lap Trial, and finish; `GET /api/records?code=CODE` should return the room (name, track, mode, timestamps), one row per player with their kart and finish time, and every completed lap. Finish a single-player Lap Trial lap and confirm a `scope = solo` row appears in `lap_trial_laps`.
 - **Escrow:** from `arc/`, run `forge test --skip script -vv`. Five local mock-USDC tests cover 50/30/20 payouts, invalid winners, refunds, operator permissions and seat limits; Arc testnet transactions remain to be verified.
 - **Byte adapter:** `node byte-arena/test.mjs` runs 32 local checks (create/join, token auth, stale turns, four actions, shared world, sticky finish, results). No network or deploy is used.
 - **Asset cache:** change an image, repack, bump `data_version`, reload and confirm the new image appears.

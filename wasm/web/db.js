@@ -584,6 +584,46 @@ globalThis.refreshLeaderboardUI = function(track) {
     });
   };
 
+  // Single-player Lap Trial: every completed lap inside the time target is a
+  // record of its own, not just the final best lap. The multiplayer path
+  // writes its own laps from multiplayer.js, so both modes end up in the same
+  // `lap_trial_laps` table with an explicit scope.
+  api.submitLapTrialLap = function (r) {
+    r = r || {};
+    const player = (session && session.nickname) ? session.nickname
+      : (r && r.player) ? r.player
+      : (globalThis.__currentNickname || (typeof api.sessionNickname === 'function' ? api.sessionNickname() : '') || 'Guest');
+    const payload = {
+      action: 'solo_lap',
+      player: player,
+      identity: (typeof api.connectedAccount === 'function' ? api.connectedAccount() : '') || '',
+      trackId: r.trackId || '',
+      track: r.track || r.trackId || 'Track',
+      kart: r.kart || 'Kart',
+      lap: Number(r.lap) || 0,
+      lapTimeMs: cleanLapMs(r.lapTimeMs),
+      elapsedMs: cleanLapMs(r.elapsedMs),
+      timeTargetS: Number(r.timeTargetS) || 0
+    };
+    if (!payload.lap) return Promise.resolve({ ok: false, reason: 'no_lap' });
+    return fetch('/api/records', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; });
+    }).then(function (data) {
+      if (!data || data.error) {
+        throw new Error((data && (data.message || data.error)) || 'record failed');
+      }
+      return { ok: true };
+    }).catch(function (e) {
+      console.warn('Lap Trial lap record failed:', e);
+      return { ok: false, error: String((e && e.message) || e) };
+    });
+  };
+
   setTimeout(function () { api.flushOutbox().catch(function () {}); }, 5000);
   setInterval(function () { api.flushOutbox().catch(function () {}); }, 30000);
 

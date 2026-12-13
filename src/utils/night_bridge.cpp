@@ -433,6 +433,36 @@ void NightBridge::submitRaceResult()
 }   // submitRaceResult
 
 // ---------------------------------------------------------------------------
+void NightBridge::submitLapTrialLap(const std::string &track,
+                                    const std::string &track_id,
+                                    const std::string &kart,
+                                    const std::string &player,
+                                    int                lap,
+                                    float              lap_time_ms,
+                                    float              elapsed_ms,
+                                    int                time_target_s)
+{
+#ifdef __EMSCRIPTEN__
+    EM_ASM({
+        const api = globalThis.solrallyArkiv;
+        if (!api || !api.submitLapTrialLap) return;
+        api.submitLapTrialLap({
+            track: api.readCString($0),
+            trackId: api.readCString($1),
+            kart: api.readCString($2),
+            player: api.readCString($3),
+            lap: $4,
+            lapTimeMs: $5,
+            elapsedMs: $6,
+            timeTargetS: $7
+        });
+    }, (int)track.c_str(), (int)track_id.c_str(), (int)kart.c_str(),
+       (int)player.c_str(), lap, (double)lap_time_ms, (double)elapsed_ms,
+       time_target_s);
+#endif
+}   // submitLapTrialLap
+
+// ---------------------------------------------------------------------------
 std::string NightBridge::connectedAccount()
 {
 #ifdef __EMSCRIPTEN__

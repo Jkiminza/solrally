@@ -12,6 +12,7 @@
 #include "guiengine/widgets/icon_button_widget.hpp"
 #include "guiengine/widgets/label_widget.hpp"
 #include "guiengine/widgets/list_widget.hpp"
+#include "guiengine/widgets/ribbon_widget.hpp"
 #include "guiengine/widgets/spinner_widget.hpp"
 #include "guiengine/widgets/text_box_widget.hpp"
 
@@ -61,17 +62,18 @@ private:
     std::vector<char>              m_room_joinable;
 
     GUIEngine::LabelWidget*        m_create_status;
+    GUIEngine::LabelWidget*        m_create_step_label;
+    GUIEngine::Widget*             m_create_steps[3];
     GUIEngine::TextBoxWidget*      m_room_name;
     GUIEngine::CheckBoxWidget*     m_is_public;
     GUIEngine::CheckBoxWidget*     m_auto_start;
-    GUIEngine::SpinnerWidget*      m_track;
+    GUIEngine::DynamicRibbonWidget* m_track_grid;
+    GUIEngine::RibbonWidget*       m_difficulty;
+    GUIEngine::DynamicRibbonWidget* m_gamemode;
     GUIEngine::SpinnerWidget*      m_laps;
-    GUIEngine::SpinnerWidget*      m_quality;
     GUIEngine::SpinnerWidget*      m_seats;
-    GUIEngine::SpinnerWidget*      m_mode;
     GUIEngine::SpinnerWidget*      m_time_target;
     GUIEngine::SpinnerWidget*      m_stake;
-    GUIEngine::IconButtonWidget*   m_track_preview;
 
     GUIEngine::LabelWidget*        m_kart_status;
     GUIEngine::DynamicRibbonWidget* m_karts;
@@ -90,12 +92,37 @@ private:
 
     std::vector<std::string>       m_track_ids;
     std::vector<std::string>       m_kart_ids;
+    std::string                    m_initial_track;
+    bool                           m_create_defaults_applied;
     bool                           m_kart_locks_ready;
     bool                           m_focus_rooms;
     int                            m_last_room_selection;
     View                           m_view;
+    View                           m_resume_view;
     Pending                        m_pending;
     std::string                    m_pending_code;
+    // Wizard values read from the create form. They must be captured before
+    // the kart picker is pushed: switching screens clears the Irrlicht GUI,
+    // which nulls every lobby widget's element, so reading a textbox/spinner/
+    // ribbon once the picker is up would dereference a null GUI element.
+    struct PendingRoom
+    {
+        std::string room_name;
+        std::string player_name;
+        std::string identity;
+        std::string track;
+        std::string quality;
+        std::string mode;
+        std::string entry;
+        int         laps;
+        int         seats;
+        int         time_target;
+        int         stake_usdc;
+        bool        is_public;
+        bool        auto_start;
+    };   // PendingRoom
+    PendingRoom                    m_pending_room;
+    void capturePendingRoom();
     std::string                    m_last_status;
     bool                           m_last_in_room;
     std::string                    m_last_phase;
@@ -119,6 +146,10 @@ private:
     std::string identity() const;
     void chooseKartThen(Pending action, const std::string& code = std::string());
     void runPending();
+    std::string selectedTrackId();
+    std::string selectedQuality();
+    std::string selectedMode();
+    bool modeIsLapTrial();
 
     static const char* qualityId(int index)
     {
@@ -161,6 +192,12 @@ public:
 
     /** Drive the create-room wizard step (0 name, 1 tracks, 2 mode/difficulty). */
     void setCreateStep(int step);
+
+    /** Local verification helper: fill the room-name box for automated runs. */
+    void setRoomName(const std::string& name);
+
+    /** True once the lobby widgets have been loaded from file. */
+    bool isLoaded() const { return m_create_step_label != NULL; }
 };   // MultiplayerLobby
 
 #endif

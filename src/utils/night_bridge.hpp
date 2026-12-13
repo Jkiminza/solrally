@@ -121,6 +121,18 @@ public:
      *  is reported as a status line. */
     static void submitRaceResult();
 
+    /** Record one completed Lap Trial lap (single player). Multiplayer laps
+     *  are recorded by the browser client because each client owns its own
+     *  lap stream; both land in the same `lap_trial_laps` table. */
+    static void submitLapTrialLap(const std::string &track,
+                                  const std::string &track_id,
+                                  const std::string &kart,
+                                  const std::string &player,
+                                  int                lap,
+                                  float              lap_time_ms,
+                                  float              elapsed_ms,
+                                  int                time_target_s);
+
     /** Wallet address JS is currently holding, or "". */
     static std::string connectedAccount();
 

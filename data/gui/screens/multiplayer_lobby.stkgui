@@ -72,86 +72,114 @@
     </div>
 
     <!-- Create Room: compact labels, dark rounded selectors, and primary actions. -->
+    <!-- Create Room: three wizard steps styled after the singleplayer setup
+         screens (track thumbnail grid, difficulty ribbon, gamemode grid). -->
     <div id="view_create" x="1%" y="0" width="98%" height="100%"
          layout="vertical-row">
         <header width="84%" height="8%" align="center" text_align="center"
                 text="CREATE ROOM"/>
-        <spacer width="100%" height="4%"/>
-
-        <createpanel width="92%" height="68%" align="center"
-                     layout="vertical-row" padding="8">
-            <div width="100%" height="fit" layout="horizontal-row" align="center">
-                <label width="20%" height="100%" text_align="right"
-                       text="Room name"/>
-                <spacer width="2%" height="1"/>
-                <createpanel style="input" height="fit" proportion="1"
-                             layout="vertical-row" padding="2">
-                    <textbox id="room_name" width="100%" height="fit" border="false"
-                             placeholder="Enter room name" max_length="32"/>
-                </createpanel>
-                <spacer width="3%" height="1"/>
-                <checkbox id="is_public" width="fit" text="Public room"/>
-            </div>
-            <spacer width="100%" height="3%"/>
-
-            <div width="100%" height="fit" layout="horizontal-row" align="center">
-                <label width="20%" height="100%" text_align="right"
-                       text="Track"/>
-                <spacer width="2%" height="1"/>
-                <spinner id="track" style="input" height="fit" proportion="1" align="center"
-                         wrap_around="true"/>
-                <spacer width="3%" height="1"/>
-                <label width="12%" height="100%" text_align="right"
-                       text="Laps"/>
-                <spacer width="2%" height="1"/>
-                <spinner id="laps" style="input" width="18%" height="fit" min_value="1"
-                         max_value="9" align="center"/>
-            </div>
-            <spacer width="100%" height="1%"/>
-
-            <div width="100%" height="fit" layout="horizontal-row" align="center">
-                <label width="20%" height="100%" text_align="right"
-                       text="Seats"/>
-                <spacer width="2%" height="1"/>
-                <spinner id="seats" style="input" height="fit" proportion="1" align="center"
-                         wrap_around="true"/>
-            </div>
-            <spacer width="100%" height="1%"/>
-
-            <div width="100%" height="fit" layout="horizontal-row" align="center">
-                <label width="10%" height="100%" text_align="right"
-                       text="Mode"/>
-                <spacer width="1%" height="1"/>
-                <spinner id="mode" style="input" width="28%" height="fit" align="center"
-                         wrap_around="true"/>
-                <spacer width="2%" height="1"/>
-                <label width="11%" height="100%" text_align="right"
-                       text="Minutes"/>
-                <spacer width="1%" height="1"/>
-                <spinner id="time_target" style="input" width="16%" height="fit" align="center"
-                         wrap_around="true"/>
-                <spacer width="2%" height="1"/>
-                <label width="9%" height="100%" text_align="right"
-                       text="Stake"/>
-                <spacer width="1%" height="1"/>
-                <spinner id="stake" style="input" width="18%" height="fit" align="center"
-                         wrap_around="true"/>
-            </div>
-            <spacer width="100%" height="1%"/>
-
-            <div width="100%" height="fit" layout="horizontal-row" align="center">
-                <checkbox id="auto_start" width="fit" text="Auto-start when full and ready"/>
-            </div>
-            <spacer width="100%" height="2%"/>
-
-            <icon-button id="track_preview" width="240" height="240" align="center"
-                         icon_outline="true" text=""/>
-        </createpanel>
-        <spacer proportion="1" width="25"/>
+        <label id="create_step_label" width="90%" height="fit" align="center"
+               text_align="center" text="Step 1 of 3"/>
         <label id="create_status" width="84%" height="fit" align="center" text_align="center"
                word_wrap="true" text=""/>
         <spacer width="100%" height="1%"/>
 
+        <!-- The three wizard steps share one slot and overlap, so hiding a step
+             never shrinks the visible one (the layout manager sizes hidden
+             widgets too). -->
+        <div id="create_steps" width="100%" proportion="1">
+
+        <!-- Step 1: room name and room rules. -->
+        <div id="create_step_name" x="0" y="0" width="100%" height="100%"
+             layout="vertical-row" align="center">
+            <createpanel width="70%" height="fit" layout="vertical-row" padding="14"
+                         align="center">
+                <spacer width="100%" height="1%"/>
+                <div width="100%" height="fit" layout="horizontal-row" align="center">
+                    <label width="26%" height="100%" text_align="right"
+                           text="Room name"/>
+                    <spacer width="2%" height="1"/>
+                    <createpanel style="input" height="fit" proportion="1"
+                                 layout="vertical-row" padding="2">
+                        <textbox id="room_name" width="100%" height="fit" border="false"
+                                 placeholder="Enter room name" max_length="32"/>
+                    </createpanel>
+                </div>
+                <spacer width="100%" height="3%"/>
+                <div width="100%" height="fit" layout="horizontal-row" align="center">
+                    <spacer width="24%" height="1"/>
+                    <checkbox id="is_public" width="fit" text="Public room"/>
+                    <spacer width="4%" height="1"/>
+                    <checkbox id="auto_start" width="fit" text="Auto-start when full and ready"/>
+                </div>
+                <spacer width="100%" height="3%"/>
+                <div width="100%" height="fit" layout="horizontal-row" align="center">
+                    <label width="26%" height="100%" text_align="right" text="Seats"/>
+                    <spacer width="2%" height="1"/>
+                    <spinner id="seats" style="input" width="24%" height="fit" align="center"
+                             wrap_around="true"/>
+                </div>
+                <spacer width="100%" height="3%"/>
+            </createpanel>
+            <spacer proportion="1"/>
+        </div>
+
+        <!-- Step 2: track, using the same thumbnail grid as singleplayer. -->
+        <div id="create_step_track" x="0" y="0" width="100%" height="100%"
+             layout="vertical-row" align="center">
+            <box proportion="8" width="90%" align="center" layout="vertical-row" padding="10">
+                <ribbon_grid id="tracks" proportion="1" width="100%" square_items="true"
+                    label_location="bottom" align="center" max_columns="4" icon_outline="true"
+                    child_width="190" child_height="145"/>
+            </box>
+            <spacer width="100%" height="1%"/>
+        </div>
+
+        <!-- Step 3: difficulty and game mode, matching race_setup.stkgui. -->
+        <div id="create_step_mode" x="0" y="0" width="100%" height="100%"
+             layout="vertical-row" align="center">
+            <tiny-header width="100%" text="Select a difficulty" align="center"
+                         text_align="center"/>
+            <orangebox width="90%" proportion="2" padding="8" layout="vertical-row">
+                <spacer width="25" height="10"/>
+                <ribbon x="2%" y="15%" id="difficulty" height="70%" width="96%" align="center">
+                    <icon-button id="novice" width="128" height="128"
+                            icon="gui/icons/difficulty_easy.png" text="Easy"/>
+                    <icon-button id="intermediate" width="128" height="128"
+                            icon="gui/icons/difficulty_medium.png" text="Difficult"/>
+                    <icon-button id="expert" width="128" height="128"
+                            icon="gui/icons/difficulty_hard.png" text="Hard"/>
+                </ribbon>
+            </orangebox>
+            <spacer width="100%" height="1%"/>
+            <tiny-header width="100%" text="Select a game mode" align="center"
+                         text_align="center"/>
+            <orangebox width="90%" proportion="3" padding="8" layout="vertical-row">
+                <spacer width="25" height="5%"/>
+                <ribbon_grid id="gamemode" height="60%" width="95%" label_location="bottom"
+                             align="center" child_width="90" child_height="90"/>
+            </orangebox>
+            <spacer width="100%" height="1%"/>
+            <div width="90%" height="fit" layout="horizontal-row" align="center">
+                <label width="10%" height="100%" text_align="right" text="Minutes"/>
+                <spacer width="1%" height="1"/>
+                <spinner id="time_target" style="input" width="16%" height="fit" align="center"
+                         wrap_around="true"/>
+                <spacer width="3%" height="1"/>
+                <label width="8%" height="100%" text_align="right" text="Laps"/>
+                <spacer width="1%" height="1"/>
+                <spinner id="laps" style="input" width="14%" height="fit" min_value="1"
+                         max_value="9" align="center"/>
+                <spacer width="3%" height="1"/>
+                <label width="8%" height="100%" text_align="right" text="Stake"/>
+                <spacer width="1%" height="1"/>
+                <spinner id="stake" style="input" width="16%" height="fit" align="center"
+                         wrap_around="true"/>
+            </div>
+        </div>
+        </div>
+
+        <spacer width="100%" height="1%"/>
         <div width="94%" height="9%" layout="horizontal-row" align="center">
             <button id="create_go" style="primary" font="emphasis" width="36%" height="100%"
                     text="Create Room"/>

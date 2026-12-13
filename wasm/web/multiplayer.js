@@ -62,6 +62,34 @@ function syncLocalKart(players) {
   return kart || globalThis.__stkMpMyKart || '';
 }
 
+// Elapsed time of each player's previous lap, used to turn the absolute race
+// clock the Worker broadcasts into a per-lap duration. Only the player who
+// completed the lap writes its row, so each client owns its own history.
+const mpLapElapsed = new Map();
+function resetMpLaps() { mpLapElapsed.clear(); }
+
+function recordMpLap(message) {
+  if (!uiCode || message.from !== playerId) return;
+  const raw = Number(message.time) || 0;
+  // Lap Trial counts down from the time target, so elapsed = target - clock.
+  const elapsed = uiMode === 'lap_trial' && uiTimeTarget > 0
+    ? Math.max(0, uiTimeTarget - raw)
+    : Math.max(0, raw);
+  const elapsedMs = Math.round(elapsed * 1000);
+  const prev = mpLapElapsed.get(message.from);
+  const lapMs = prev == null ? elapsedMs : Math.max(0, elapsedMs - prev);
+  mpLapElapsed.set(message.from, elapsedMs);
+  logRecord(Object.assign(roomMeta(), {
+    action: 'mp_lap',
+    player: message.name || displayName('RACER'),
+    identity: selfIdentity(),
+    kart: globalThis.__stkMpMyKart || '',
+    lap: Math.max(1, Number(message.lap) || 1),
+    lapTimeMs: lapMs,
+    elapsedMs: elapsedMs,
+  }));
+}
+
 function publishBrowser() {
 
   const visible = (browserRooms || []).filter((r) =>
@@ -120,6 +148,7 @@ let uiCountdownEnds = 0;
 let uiInRoom = false;
 let uiIsHost = false;
 let uiRoster = [];
+let lastRosterSig = '';
 
 function pageQuality() {
   return 'low';
@@ -180,6 +209,60 @@ function say(text) {
   publishUi();
 }
 
+// Persist room and lap-trial history next to the leaderboard. This is
+// fire-and-forget: a record failure must never interrupt a race. `keepalive`
+// lets the last event of a closing tab reach the endpoint.
+function logRecord(payload) {
+  try {
+    fetch('/api/records', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(function () {});
+  } catch (e) {
+    /* records are best-effort */
+  }
+}
+
+function selfIdentity() {
+  return String((lastConnect && lastConnect.identity) || walletAddress() || '');
+}
+
+function roomMeta() {
+  return {
+    code: uiCode,
+    name: uiRoomName,
+    mode: uiMode === 'lap_trial' ? 'lap_trial' : 'race',
+    track: uiTrack,
+    laps: uiLaps,
+    timeTargetS: uiTimeTarget,
+    quality: uiQuality,
+    maxPlayers: uiMaxPlayers,
+    public: uiPublic,
+    entry: uiStakeUsdc > 0 ? 'staked' : 'free',
+    stakeUsdc: uiStakeUsdc,
+    creator: uiHostName,
+  };
+}
+
+function logRoster() {
+  if (!uiCode || !uiInRoom) return;
+  const players = (uiRoster || []).map((p) => ({
+    name: p.name,
+    identity: p.id === playerId ? selfIdentity() : '',
+    kart: p.kart || (p.id === playerId ? (globalThis.__stkMpMyKart || '') : ''),
+    entry: p.entry || 'free',
+    isHost: !!p.isHost,
+  }));
+  if (!players.length) return;
+  const sig = uiCode + '|' + uiHostName + '|' + uiRoomName + '|' + uiTrack + '|' +
+    JSON.stringify(players);
+  if (sig === lastRosterSig) return;
+  lastRosterSig = sig;
+  logRecord(Object.assign(roomMeta(), { action: 'room_players', players }));
+}
+
 function isSignedIn() {
   const api = globalThis.solrallyArkiv;
   return !!(api && typeof api.isSignedIn === 'function' && api.isSignedIn());
@@ -224,6 +307,8 @@ function resetRoomState(status) {
   globalThis.__stkMpStart = null;
   globalThis.__stkMpBuf.length = 0;
   resetRemoteKarts();
+  resetMpLaps();
+  lastRosterSig = '';
   playerId = 0;
   roomConfig = null;
   say(status);
@@ -368,6 +453,22 @@ globalThis.solrallyMp = {
       stakeUsdc: stake,
       entry: staked ? 'staked' : 'free',
     }).then((data) => {
+      logRecord({
+        action: 'room_create',
+        code: data && data.code,
+        name: String(roomName || racer || 'Room'),
+        mode: mode === 'lap_trial' ? 'lap_trial' : 'race',
+        track: String(track || 'ravenbridge_mansion'),
+        laps: Number(laps) || 3,
+        timeTargetS: Number(timeTarget) || 0,
+        quality: uiQuality,
+        maxPlayers: Number(maxPlayers) || 4,
+        public: !!isPublic,
+        entry: staked ? 'staked' : 'free',
+        stakeUsdc: stake,
+        creator: racer,
+        identity: String(identity || ''),
+      });
       if (data) say('Room created. Waiting for racers.');
     }).catch((e) => say('Create failed: ' + (e && e.message ? e.message : e)));
   },
@@ -683,6 +784,7 @@ export function connect({ code, name, quality, token = '', identity = '', sessio
           send({ t: 'kart', kart: globalThis.__stkMpMyKart, wallet: walletAddress() || lastConnect.wallet || '' });
         emit('welcome', { you: playerId, room: roomConfig, players: message.players });
         emit('roster', message.players);
+        logRoster();
         break;
       case 'roster':
         uiRoster = message.players || [];
@@ -691,6 +793,7 @@ export function connect({ code, name, quality, token = '', identity = '', sessio
         syncLocalKart(message.players);
         publishUi();
         emit('roster', message.players);
+        logRoster();
         break;
       case 'room':
         roomConfig = { ...(roomConfig || {}), ...message.room };
@@ -735,6 +838,14 @@ export function connect({ code, name, quality, token = '', identity = '', sessio
           ? 'Lap Trial starting: ' + message.track + ' for ' + Math.round(uiTimeTarget / 60) + ' min.'
           : 'Race starting: ' + message.track + ', ' + message.laps + ' laps.';
         publishUi();
+        resetMpLaps();
+        logRecord(Object.assign(roomMeta(), {
+          action: 'room_start',
+          track: message.track || uiTrack,
+          laps: Number(message.laps) || uiLaps,
+          mode: message.mode || uiMode || 'race',
+          timeTargetS: Number(message.timeTarget) || uiTimeTarget || 0,
+        }));
         emit('start', message);
         break;
       case 'state':
@@ -744,6 +855,7 @@ export function connect({ code, name, quality, token = '', identity = '', sessio
       case 'lap':
         uiStatus = 'Lap ' + message.lap + ' completed.';
         publishUi();
+        recordMpLap(message);
         emit('lap', message);
         break;
       case 'results': {
@@ -754,6 +866,19 @@ export function connect({ code, name, quality, token = '', identity = '', sessio
         uiSettlement = settlementText(message.settlement);
         uiStatus = uiSettlement || 'Race finished.';
         publishUi();
+        logRecord(Object.assign(roomMeta(), {
+          action: 'room_results',
+          results: (message.results || []).map((r, i) => ({
+            id: r.id,
+            name: r.name,
+            identity: r.id === playerId ? selfIdentity() : '',
+            time: r.time,
+            laps: r.laps,
+            progress: r.progress,
+            entry: r.entry,
+            position: i + 1,
+          })),
+        }));
         emit('results', message.results);
         break;
       }
@@ -765,13 +890,17 @@ export function connect({ code, name, quality, token = '', identity = '', sessio
         globalThis.__stkMpStart = null;
         globalThis.__stkMpBuf.length = 0;
         resetRemoteKarts();
+        resetMpLaps();
         say('Rematch lobby. Change karts and ready up.');
         emit('rematch', message);
         break;
-      case 'close':
+      case 'close': {
+        const closedCode = uiCode;
+        if (closedCode) logRecord({ action: 'room_close', code: closedCode });
         resetRoomState('Room closed by the host.');
         emit('close', message);
         break;
+      }
       case 'error':
         say(message.message || message.error || 'Room error');
         emit('error', message);
