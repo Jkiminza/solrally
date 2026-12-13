@@ -1046,9 +1046,9 @@ void MultiplayerLobby::setCreateStep(int step)
         m_create_step_label->setText(text, false);
     }
 
-    if (step == 0) setStatus("Step 1 of 3: enter the room name");
-    else if (step == 1) setStatus("Step 2 of 3: choose a track");
-    else if (step == 2) setStatus("Step 3 of 3: choose mode / difficulty");
+    if (step == 0) setStatus("Step 1 of 3: type a room name and press Enter");
+    else if (step == 1) setStatus("Step 2 of 3: click a track");
+    else if (step == 2) setStatus("Step 3 of 3: pick a difficulty, then click a mode");
 }   // setCreateStep
 
 // ---------------------------------------------------------------------------
