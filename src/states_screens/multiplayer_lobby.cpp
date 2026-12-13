@@ -1068,15 +1068,23 @@ void MultiplayerLobby::runPending()
 // ---------------------------------------------------------------------------
 void MultiplayerLobby::onTextUpdated()
 {
-    // Click-and-go: once the host has typed a room name, move straight to the
-    // track panel. There is no submit button on the name step either.
-    if (m_view == VIEW_CREATE && m_create_step == 0 && m_room_name != NULL)
-    {
-        const std::string name = enteredRoomName();
-        if (!name.empty())
-            setCreateStep(1);
-    }
+    // The room name is free text, so typing must not advance the wizard on the
+    // first keystroke. Advancing happens on Enter (see onEnterPressed).
 }   // onTextUpdated
+
+// ---------------------------------------------------------------------------
+bool MultiplayerLobby::onEnterPressed(const irr::core::stringw& /*text*/)
+{
+    // Click-and-go room-name step: Enter moves straight to the track panel.
+    // Return false so the edit box keeps the typed name (returning true would
+    // clear it and the room would be created without a name).
+    if (m_view == VIEW_CREATE && m_create_step == 0 &&
+        !enteredRoomName().empty())
+    {
+        setCreateStep(1);
+    }
+    return false;
+}   // onEnterPressed
 
 // ---------------------------------------------------------------------------
 void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
@@ -1157,8 +1165,19 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
     }
     else if (name == "kart_back")
     {
+        // Returning from the kart picker during room creation keeps the
+        // wizard config and lands back on the mode/difficulty panel.
+        const Pending pending = m_pending;
         m_pending = PENDING_NONE;
-        setView(m_last_in_room ? VIEW_LOBBY : VIEW_LANDING);
+        if (pending == PENDING_CREATE)
+        {
+            setView(VIEW_CREATE);
+            setCreateStep(2);
+        }
+        else
+        {
+            setView(m_last_in_room ? VIEW_LOBBY : VIEW_LANDING);
+        }
     }
     else if (name == "kart_confirm")
     {

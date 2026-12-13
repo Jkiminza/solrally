@@ -580,7 +580,7 @@ The room screen lets you set your name, choose a free or staked entry, create a 
 
 A room runs either a normal lap race or a simultaneous **Lap Trial**. In Lap Trial every player starts together, races the same track until the room's time target expires, and the leaderboard ranks by completed laps, then distance down the track. In a staked room, staked seats share 1st 50% / 2nd 30% / 3rd 20% of the pot; free entrants keep their finishing position but never receive money.
 
-Create Room opens a small wizard: **Step 1 of 3** enter the room name (with **Public room**, **Auto-start** and seat count), **Step 2 of 3** pick a track from the same thumbnail grid used by the singleplayer track screen, **Step 3 of 3** choose the difficulty ribbon and the game mode (Race or Lap Trial) in the singleplayer race-setup style, plus time target or laps and the USDC stake. **Create Room** advances through the steps; **Back** steps back one step (step 1 falls back to the multiplayer home screen).
+Create Room opens a small wizard: **Step 1 of 3** enter the room name (with **Public room**, **Auto-start** and seat count), **Step 2 of 3** pick a track from the same thumbnail grid used by the singleplayer track screen, **Step 3 of 3** choose the difficulty ribbon and the game mode (Race or Lap Trial) in the singleplayer race-setup style, plus time target or laps and the USDC stake. The wizard is click-and-go, like the singleplayer setup screens: pressing **Enter** in the name field moves to the track panel, clicking a track moves to the mode panel, and clicking a game mode continues straight to the kart picker. There is no submit button; **Back** steps back one step (step 1 falls back to the multiplayer home screen).
 
 After the last step the host continues to the singleplayer-style kart picker and the room is created on confirm; joining players skip the wizard and go straight to the kart picker.
 
@@ -733,7 +733,7 @@ Cross-Origin-Resource-Policy: same-origin
 
 `wasm/web/vercel.json` contains the header configuration used for Vercel. Deploy with `wasm/web` as the project root. No deployment command is run by the build scripts.
 
-Game pages keep `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Before deploying, move `game/data_low` out of `wasm/web` (it is served from the deployed copy and otherwise makes the upload huge), then run `vercel --prod --cwd wasm/web --yes`. Plain `vercel` reuses already-uploaded files, so later deploys are much faster than `--archive=tgz`. The live site is `https://arcrally.fun` (aliases `solrally.vercel.app` and `solrallyv1.vercel.app` must be repointed with `vercel alias set` after a production deploy).
+Game pages keep `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Before deploying, move the extracted `game/data_*` staging trees out of `wasm/web` (they are served from the deployed copy and otherwise make the upload huge), then run `vercel --prod --cwd wasm/web --yes`. Plain `vercel` reuses already-uploaded files, so later deploys are much faster than `--archive=tgz`. The live site is `https://arcrally.fun` (aliases `solrally.vercel.app` and `solrallyv1.vercel.app` must be repointed with `vercel alias set` after a production deploy).
 
 Keep these local-only files out of commits (they are gitignored or outside the repo):
 

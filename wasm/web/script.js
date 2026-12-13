@@ -6,7 +6,7 @@ let db_name = "stk_db_v4";
 let store_name = "stk_store";
 let idbfs_mount = null;
 
-let data_version = 170;
+let data_version = 171;
 
 const self_version = new URL(import.meta.url).searchParams.get("v") || "0";
 function heal_stale_engine(message) {

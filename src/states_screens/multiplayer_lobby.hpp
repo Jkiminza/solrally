@@ -180,8 +180,9 @@ public:
     virtual void eventCallback(GUIEngine::Widget* widget,
                                const std::string& name,
                                const int playerID) OVERRIDE;
-    /** Text-box listener: click-and-go room name entry (no submit button). */
+    /** Text-box listener: Enter advances the click-and-go room-name step. */
     virtual void onTextUpdated() OVERRIDE;
+    virtual bool onEnterPressed(const irr::core::stringw& text) OVERRIDE;
     virtual std::string makeStatusMessage() const { return "Online Multiplayer"; }
 
     /** Local verification helper: jump directly to the Active Rooms view. */
