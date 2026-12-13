@@ -20,7 +20,8 @@
 #include <string>
 #include <vector>
 
-class MultiplayerLobby : public GUIEngine::Screen
+class MultiplayerLobby : public GUIEngine::Screen,
+                         public GUIEngine::ITextBoxWidgetListener
 {
 public:
     enum View
@@ -179,6 +180,8 @@ public:
     virtual void eventCallback(GUIEngine::Widget* widget,
                                const std::string& name,
                                const int playerID) OVERRIDE;
+    /** Text-box listener: click-and-go room name entry (no submit button). */
+    virtual void onTextUpdated() OVERRIDE;
     virtual std::string makeStatusMessage() const { return "Online Multiplayer"; }
 
     /** Local verification helper: jump directly to the Active Rooms view. */

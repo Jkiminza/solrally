@@ -170,6 +170,8 @@ void MultiplayerLobby::loadedFromFile()
     m_create_steps[1] = getWidget<GUIEngine::Widget>("create_step_track");
     m_create_steps[2] = getWidget<GUIEngine::Widget>("create_step_mode");
     m_room_name = getWidget<GUIEngine::TextBoxWidget>("room_name");
+    if (m_room_name != NULL)
+        m_room_name->addListener(this);
     m_is_public = getWidget<GUIEngine::CheckBoxWidget>("is_public");
     m_auto_start = getWidget<GUIEngine::CheckBoxWidget>("auto_start");
     m_track_grid = getWidget<GUIEngine::DynamicRibbonWidget>("tracks");
@@ -1064,6 +1066,19 @@ void MultiplayerLobby::runPending()
 }   // runPending
 
 // ---------------------------------------------------------------------------
+void MultiplayerLobby::onTextUpdated()
+{
+    // Click-and-go: once the host has typed a room name, move straight to the
+    // track panel. There is no submit button on the name step either.
+    if (m_view == VIEW_CREATE && m_create_step == 0 && m_room_name != NULL)
+    {
+        const std::string name = enteredRoomName();
+        if (!name.empty())
+            setCreateStep(1);
+    }
+}   // onTextUpdated
+
+// ---------------------------------------------------------------------------
 void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
                                      const std::string& name,
                                      const int /*playerID*/)
@@ -1100,30 +1115,6 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
         else
         {
             setView(VIEW_LANDING);
-        }
-    }
-    else if (name == "create_go")
-    {
-        if (m_create_step == 0)
-        {
-            const std::string room_name = enteredRoomName();
-            if (room_name.empty())
-            {
-                setStatus("Enter a room name before creating.");
-                return;
-            }
-            m_create_step = 1;
-            setCreateStep(1);
-        }
-        else if (m_create_step == 1)
-        {
-            m_create_step = 2;
-            setCreateStep(2);
-        }
-        else if (m_create_step == 2)
-        {
-            // Config done -> pick a kart -> create the room.
-            chooseKartThen(PENDING_CREATE);
         }
     }
     else if (name == "browse_rooms")
@@ -1211,6 +1202,8 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
     else if (name == "tracks")
     {
         refreshPreview();
+        // Click a track to move on to mode/difficulty — no submit button.
+        if (m_create_step == 1) setCreateStep(2);
     }
     else if (name == "difficulty")
     {
@@ -1230,6 +1223,8 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
         const bool lap_trial = modeIsLapTrial();
         if (m_time_target != NULL) m_time_target->setActive(lap_trial);
         if (m_laps != NULL) m_laps->setActive(!lap_trial);
+        // Click a game mode to proceed to kart selection — no submit button.
+        if (m_create_step == 2) chooseKartThen(PENDING_CREATE);
     }
     else if (name == "entry")
     {
