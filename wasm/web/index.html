@@ -20,7 +20,7 @@
     noInitialRun: true,
 
     locateFile: function (path, prefix) {
-      return prefix + path + (path.endsWith('.wasm') ? '?v=155' : '');
+      return prefix + path + (path.endsWith('.wasm') ? '?v=157' : '');
     },
     onRuntimeInitialized: function () {
       globalThis.ready = true;
@@ -56,8 +56,8 @@ Module.SOLRALLY_DATADIR = '/data';
     })();
   }
 </script>
-<script src="/game/solrally.js?v=157"></script>
-    <script src="script.js?v=197" type="module" defer></script>
+<script src="/game/solrally.js?v=159"></script>
+    <script src="script.js?v=198" type="module" defer></script>
     <script type="module">
       import { init } from '/privy-auth.js?v=21';
       init('game');

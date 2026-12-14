@@ -16,6 +16,7 @@
 #include "guiengine/widgets/spinner_widget.hpp"
 #include "guiengine/widgets/text_box_widget.hpp"
 
+#include <IGUIElement.h>
 #include <SColor.h>
 #include <string>
 #include <vector>
@@ -66,6 +67,10 @@ private:
     GUIEngine::LabelWidget*        m_create_step_label;
     GUIEngine::Widget*             m_create_steps[3];
     GUIEngine::TextBoxWidget*      m_room_name;
+    // Irrlicht element the Enter listener is currently attached to. Widget
+    // elements are recreated every time the screen is shown, and addListener
+    // must run only once per element (and never before add() creates it).
+    irr::gui::IGUIElement*         m_room_name_element;
     GUIEngine::CheckBoxWidget*     m_is_public;
     GUIEngine::CheckBoxWidget*     m_auto_start;
     GUIEngine::DynamicRibbonWidget* m_track_grid;
@@ -143,6 +148,7 @@ private:
     void refreshKartLocks();
     void setStatus(const std::string& text);
     std::string enteredRoomName() const;
+    void ensureRoomNameListener();
     std::string playerName() const;
     std::string identity() const;
     void chooseKartThen(Pending action, const std::string& code = std::string());

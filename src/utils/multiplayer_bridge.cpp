@@ -829,7 +829,7 @@ extern "C" const char* EMSCRIPTEN_KEEPALIVE solarallyDumpLobbyUi()
         "landing_status", "create_status", "kart_status",
         "create_step_label", "create_step_name", "create_step_track",
         "create_step_mode", "room_name", "tracks", "difficulty", "gamemode",
-        "create_go", "create_back",
+        "create_next", "create_back",
         "pill_karts", "pill_tracks", "pill_modes",
         "room_code_icon", "host_info_icon", "laps_info_icon"
     };

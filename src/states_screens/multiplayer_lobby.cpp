@@ -65,7 +65,7 @@ MultiplayerLobby::MultiplayerLobby() : Screen("multiplayer_lobby.stkgui")
     m_browse_empty_title = NULL; m_browse_empty_hint = NULL;
     m_create_status = NULL; m_create_step_label = NULL;
     for (int i = 0; i < 3; i++) m_create_steps[i] = NULL;
-    m_room_name = NULL; m_is_public = NULL;
+    m_room_name = NULL; m_room_name_element = NULL; m_is_public = NULL;
     m_auto_start = NULL; m_track_grid = NULL; m_difficulty = NULL;
     m_gamemode = NULL; m_laps = NULL;
     m_seats = NULL; m_time_target = NULL; m_stake = NULL;
@@ -170,8 +170,7 @@ void MultiplayerLobby::loadedFromFile()
     m_create_steps[1] = getWidget<GUIEngine::Widget>("create_step_track");
     m_create_steps[2] = getWidget<GUIEngine::Widget>("create_step_mode");
     m_room_name = getWidget<GUIEngine::TextBoxWidget>("room_name");
-    if (m_room_name != NULL)
-        m_room_name->addListener(this);
+    m_room_name_element = NULL;
     m_is_public = getWidget<GUIEngine::CheckBoxWidget>("is_public");
     m_auto_start = getWidget<GUIEngine::CheckBoxWidget>("auto_start");
     m_track_grid = getWidget<GUIEngine::DynamicRibbonWidget>("tracks");
@@ -327,6 +326,7 @@ void MultiplayerLobby::beforeAddingWidget()
 void MultiplayerLobby::init()
 {
     applyWhiteText();
+    ensureRoomNameListener();
 
     // The ribbon needs its final geometry, which is only available here.
     if (m_karts != NULL && !m_kart_ids.empty()) m_karts->updateItemDisplay();
@@ -855,6 +855,7 @@ void MultiplayerLobby::refreshUi()
 void MultiplayerLobby::onUpdate(float dt)
 {
     (void)dt;
+    ensureRoomNameListener();
     refreshBrowser();
     refreshUi();
     refreshKartLocks();
@@ -1046,7 +1047,7 @@ void MultiplayerLobby::setCreateStep(int step)
         m_create_step_label->setText(text, false);
     }
 
-    if (step == 0) setStatus("Step 1 of 3: type a room name and press Enter");
+    if (step == 0) setStatus("Step 1 of 3: type a room name, then click Next (or press Enter)");
     else if (step == 1) setStatus("Step 2 of 3: click a track");
     else if (step == 2) setStatus("Step 3 of 3: pick a difficulty, then click a mode");
 }   // setCreateStep
@@ -1066,10 +1067,28 @@ void MultiplayerLobby::runPending()
 }   // runPending
 
 // ---------------------------------------------------------------------------
+void MultiplayerLobby::ensureRoomNameListener()
+{
+    if (m_room_name == NULL) return;
+    irr::gui::IGUIElement* element = m_room_name->getIrrlichtElement();
+    if (element == NULL)
+    {
+        // The screen was torn down (or not added yet); the next add() will
+        // create a fresh edit box that needs its own listener.
+        m_room_name_element = NULL;
+        return;
+    }
+    if (element == m_room_name_element) return;
+    m_room_name->addListener(this);
+    m_room_name_element = element;
+}   // ensureRoomNameListener
+
+// ---------------------------------------------------------------------------
 void MultiplayerLobby::onTextUpdated()
 {
     // The room name is free text, so typing must not advance the wizard on the
-    // first keystroke. Advancing happens on Enter (see onEnterPressed).
+    // first keystroke. Advancing happens on Enter (see onEnterPressed) or the
+    // Next button.
 }   // onTextUpdated
 
 // ---------------------------------------------------------------------------
@@ -1110,6 +1129,21 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
         // name. Nothing is prefilled on the host's behalf.
         setView(VIEW_CREATE);
         setCreateStep(0);
+    }
+    else if (name == "create_next")
+    {
+        // The name step is the only wizard step that needs an explicit
+        // confirm: a text field cannot be "clicked and gone". Enter does the
+        // same thing (see onEnterPressed).
+        if (m_view != VIEW_CREATE || m_create_step != 0) return;
+        if (enteredRoomName().empty())
+        {
+            setStatus("Enter a room name before continuing.");
+        }
+        else
+        {
+            setCreateStep(1);
+        }
     }
     else if (name == "create_back")
     {
@@ -1265,7 +1299,7 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
 extern "C" void EMSCRIPTEN_KEEPALIVE solrallyMpLobbyAction(int action)
 {
     static const char* names[] = {
-        "create_room", "browse_rooms", "quick_join", "join_code", "create_go",
+        "create_room", "browse_rooms", "quick_join", "join_code", "create_next",
         "kart_confirm", "ready", "start", "rematch", "close_room", "leave_room",
         "browse_join", "browse_refresh", "back", "change_track", "results_rematch",
         "copy_code", "share_link", "kart_back", "results_lobby", "results_landing"

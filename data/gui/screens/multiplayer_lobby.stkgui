@@ -121,6 +121,9 @@
                 </div>
                 <spacer width="100%" height="3%"/>
             </createpanel>
+            <spacer width="100%" height="2%"/>
+            <button id="create_next" style="primary" font="emphasis" width="70%"
+                    height="fit" align="center" text="Next: choose a track"/>
             <spacer proportion="1"/>
         </div>
 
