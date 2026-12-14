@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <stkgui>
     <div x="2%" y="1%" width="96%" height="98%" layout="vertical-row" >
-        <header height="8%" width="80%" text="Race Setup" align="center" text_align="center" />
+        <header height="10%" width="90%" text="Race Setup" align="center" text_align="center" word_wrap="true"/>
         <spacer height="1%" width="25"/>
 
         <tiny-header id="difficulty_header" width="100%" text="Select a difficulty" align="center" text_align="center" />

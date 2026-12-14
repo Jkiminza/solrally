@@ -80,7 +80,7 @@ MultiplayerLobby::MultiplayerLobby() : Screen("multiplayer_lobby.stkgui")
     m_view = VIEW_LANDING;
     m_resume_view = VIEW_LANDING;
     m_pending = PENDING_NONE;
-    m_pending_room.laps = 3;
+    m_pending_room.laps = 4;
     m_pending_room.seats = 4;
     m_pending_room.time_target = 0;
     m_pending_room.stake_usdc = 0;
@@ -177,6 +177,7 @@ void MultiplayerLobby::loadedFromFile()
     m_difficulty = getWidget<GUIEngine::RibbonWidget>("difficulty");
     m_gamemode = getWidget<GUIEngine::DynamicRibbonWidget>("gamemode");
     m_laps = getWidget<GUIEngine::SpinnerWidget>("laps");
+    m_create_next = getWidget<GUIEngine::ButtonWidget>("create_next");
     m_seats = getWidget<GUIEngine::SpinnerWidget>("seats");
     m_time_target = getWidget<GUIEngine::SpinnerWidget>("time_target");
     m_stake = getWidget<GUIEngine::SpinnerWidget>("stake");
@@ -272,15 +273,7 @@ void MultiplayerLobby::loadedFromFile()
                 StringUtils::toString(minutes) + " min"));
         m_time_target->setValue(2);   // 3 minutes
     }
-    if (m_stake != NULL)
-    {
-        m_stake->clearLabels();
-        m_stake->addLabel(_("Free"));
-        for (int usdc = 1; usdc <= 25; usdc++)
-            m_stake->addLabel(StringUtils::toWString(
-                StringUtils::toString(usdc) + " USDC"));
-        m_stake->setValue(0);
-    }
+    if (m_stake != NULL) { m_stake->clearLabels(); m_stake->addLabel(_("Free")); m_stake->setValue(0); m_stake->setActive(false); }
     if (m_entry != NULL)
     {
         m_entry->clearLabels();
@@ -290,7 +283,7 @@ void MultiplayerLobby::loadedFromFile()
     }
     if (m_time_target != NULL) m_time_target->setActive(false);
     if (m_stake != NULL) m_stake->setActive(false);
-    if (m_laps != NULL) m_laps->setValue(3);
+    if (m_laps != NULL) { m_laps->setRange(4,4); m_laps->setValue(4); m_laps->setActive(false); }
     if (m_is_public != NULL) m_is_public->setState(true);
     if (m_auto_start != NULL) m_auto_start->setState(false);
     refreshPreview();
@@ -416,7 +409,7 @@ void MultiplayerLobby::setView(View view)
     {
         const bool lap_trial = modeIsLapTrial();
         if (m_time_target != NULL) m_time_target->setActive(lap_trial);
-        if (m_laps != NULL) m_laps->setActive(!lap_trial);
+        if (m_laps != NULL) { m_laps->setRange(4,4); m_laps->setValue(4); m_laps->setActive(false); }
     }
     // Some labels are shown/hidden by periodic refresh code. Re-sync their
     // visibility with the active view so e.g. browse details cannot linger on
@@ -705,6 +698,7 @@ void MultiplayerLobby::refreshUi()
         if (meta.size() > 2) stake_usdc = atoi(meta[2].c_str());
         if (meta.size() > 3) settlement = meta[3];
     }
+    const bool lap_trial = (mode == "lap_trial" || mode == "laps");
 
     setStatus(status);
     if (m_room_status != NULL)
@@ -728,13 +722,7 @@ void MultiplayerLobby::refreshUi()
     if (m_host_info != NULL)
         m_host_info->setText(
             _("Host: %s", StringUtils::toWString(host).c_str()), false);
-    if (m_laps_info != NULL)
-    {
-        if (mode == "lap_trial")
-            m_laps_info->setText(_("Lap Trial: %d min", time_target / 60), false);
-        else
-            m_laps_info->setText(_("Laps: %d", laps), false);
-    }
+    if (m_laps_info != NULL) { if (lap_trial) m_laps_info->setText(_("Lap Trial: %d min", time_target / 60), false); else m_laps_info->setText(_("Laps: 4"), false); }
     // Pack and stake are intentionally left out of the room details. A settled
     // pot is still reported in the status line.
     (void)quality;
@@ -919,13 +907,13 @@ void MultiplayerLobby::capturePendingRoom()
     m_pending_room.track       = selectedTrackId();
     m_pending_room.quality     = selectedQuality();
     m_pending_room.mode        = selectedMode();
-    m_pending_room.laps        = m_laps != NULL ? m_laps->getValue() : 3;
+    m_pending_room.laps = 4;
     m_pending_room.seats       = m_seats != NULL ? seatsValue(m_seats->getValue()) : 4;
     const bool lap_trial       = m_pending_room.mode == "lap_trial";
     m_pending_room.time_target =
         (m_time_target != NULL && lap_trial)
             ? (m_time_target->getValue() + 1) * 60 : 0;
-    m_pending_room.stake_usdc  = m_stake != NULL ? m_stake->getValue() : 0;
+    m_pending_room.stake_usdc = 0;
     m_pending_room.is_public   = m_is_public == NULL || m_is_public->getState();
     m_pending_room.auto_start  =
         m_auto_start != NULL && m_auto_start->getState();
@@ -1021,36 +1009,55 @@ void MultiplayerLobby::setCreateStep(int step)
 
     // Shared create-screen chrome.
     setW(m_create_status, in_create);
-    GUIEngine::ButtonWidget* go =
-        getWidget<GUIEngine::ButtonWidget>("create_go");
-    setW(go, in_create);
     setW(getWidget<GUIEngine::ButtonWidget>("create_back"), in_create);
-    if (go != NULL)
-        go->setText(step == 2 ? _("Choose Kart") : _("Continue"));
-
     // One wizard step at a time; the panels mirror the singleplayer setup
     // screens (room form, track grid, difficulty + gamemode ribbons).
     for (int i = 0; i < 3; i++)
         setW(m_create_steps[i], in_create && i == step);
 
-    // Mode-dependent fields only matter on the last step.
+    // Mode-dependent fields only matter on the last step (time target for lap trial).
     setW(m_time_target, in_create && step == 2 && lap_trial);
-    setW(m_laps, in_create && step == 2 && !lap_trial);
-    setW(m_stake, in_create && step == 2);
+    if (m_laps != NULL) m_laps->setActive(false);
+    if (m_stake != NULL) m_stake->setActive(false);
 
     if (m_create_step_label != NULL)
     {
         const irr::core::stringw text = step == 0
-            ? _("Step 1 of 3: room name")
-            : (step == 1 ? _("Step 2 of 3: choose a track")
-                         : _("Step 3 of 3: mode & difficulty"));
+            ? _("Room name")
+            : (step == 1 ? _("Choose a track")
+                         : _("Mode"));
         m_create_step_label->setText(text, false);
     }
 
-    if (step == 0) setStatus("Step 1 of 3: type a room name, then click Next (or press Enter)");
-    else if (step == 1) setStatus("Step 2 of 3: click a track");
-    else if (step == 2) setStatus("Step 3 of 3: pick a difficulty, then click a mode");
+    if (m_create_next != NULL)
+    {
+        m_create_next->setVisible(true);
+        if (step == 0) { m_create_next->setText(_("Next")); m_create_next->setActive(true); }
+        else if (step == 1) { m_create_next->setText(_("Next")); m_create_next->setActive(true); }
+        else { m_create_next->setText(_("Next")); m_create_next->setActive(false); } // mode click proceeds to kart
+    }
+
+    if (step == 0) setStatus("");
+    else if (step == 1) setStatus("");
+    else if (step == 2) setStatus("");
 }   // setCreateStep
+
+// ---------------------------------------------------------------------------
+void MultiplayerLobby::onKartPickerCancelled()
+{
+    const Pending pending = m_pending;
+    m_pending = PENDING_NONE;
+    m_pending_code.clear();
+    if (pending == PENDING_CREATE)
+    {
+        setView(VIEW_CREATE);
+        setCreateStep(2);
+    }
+    else
+    {
+        setView(m_last_in_room ? VIEW_LOBBY : VIEW_LANDING);
+    }
+}   // onKartPickerCancelled
 
 // ---------------------------------------------------------------------------
 void MultiplayerLobby::runPending()
@@ -1132,18 +1139,28 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
     }
     else if (name == "create_next")
     {
-        // The name step is the only wizard step that needs an explicit
-        // confirm: a text field cannot be "clicked and gone". Enter does the
-        // same thing (see onEnterPressed).
-        if (m_view != VIEW_CREATE || m_create_step != 0) return;
-        if (enteredRoomName().empty())
+        if (m_view != VIEW_CREATE) return;
+        if (m_create_step == 0)
         {
-            setStatus("Enter a room name before continuing.");
+            if (enteredRoomName().empty())
+            {
+                setStatus("Enter a room name before continuing.");
+            }
+            else
+            {
+                setCreateStep(1);
+            }
         }
-        else
+        else if (m_create_step == 1)
         {
-            setCreateStep(1);
+            if (selectedTrackId().empty())
+            {
+                setStatus("Pick a track first.");
+                return;
+            }
+            setCreateStep(2);
         }
+        // step 2: mode click already proceeds; Next could be no-op or proceed if valid
     }
     else if (name == "create_back")
     {
@@ -1203,6 +1220,7 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
         // wizard config and lands back on the mode/difficulty panel.
         const Pending pending = m_pending;
         m_pending = PENDING_NONE;
+        m_pending_code.clear();
         if (pending == PENDING_CREATE)
         {
             setView(VIEW_CREATE);
@@ -1250,7 +1268,7 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
     else if (name == "change_track")
     {
         MultiplayerBridge::uiSetTrack(selectedTrackId(),
-            m_laps != NULL ? m_laps->getValue() : 3);
+            4);
     }
     else if (name == "tracks")
     {
@@ -1275,7 +1293,7 @@ void MultiplayerLobby::eventCallback(GUIEngine::Widget* /*widget*/,
     {
         const bool lap_trial = modeIsLapTrial();
         if (m_time_target != NULL) m_time_target->setActive(lap_trial);
-        if (m_laps != NULL) m_laps->setActive(!lap_trial);
+        if (m_laps != NULL) { m_laps->setRange(4,4); m_laps->setValue(4); m_laps->setActive(false); }
         // Click a game mode to proceed to kart selection — no submit button.
         if (m_create_step == 2) chooseKartThen(PENDING_CREATE);
     }

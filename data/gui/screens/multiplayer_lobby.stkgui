@@ -121,19 +121,16 @@
                 </div>
                 <spacer width="100%" height="3%"/>
             </createpanel>
-            <spacer width="100%" height="2%"/>
-            <button id="create_next" style="primary" font="emphasis" width="70%"
-                    height="fit" align="center" text="Next: choose a track"/>
             <spacer proportion="1"/>
         </div>
 
         <!-- Step 2: track, using the same thumbnail grid as singleplayer. -->
         <div id="create_step_track" x="0" y="0" width="100%" height="100%"
              layout="vertical-row" align="center">
-            <box proportion="8" width="90%" align="center" layout="vertical-row" padding="10">
+            <box proportion="8" width="94%" align="center" layout="vertical-row" padding="8">
                 <ribbon_grid id="tracks" proportion="1" width="100%" square_items="true"
                     label_location="bottom" align="center" max_columns="4" icon_outline="true"
-                    child_width="190" child_height="145"/>
+                    child_width="160" child_height="128"/>
             </box>
             <spacer width="100%" height="1%"/>
         </div>
@@ -162,30 +159,18 @@
                 <ribbon_grid id="gamemode" height="60%" width="95%" label_location="bottom"
                              align="center" child_width="90" child_height="90"/>
             </orangebox>
-            <spacer width="100%" height="1%"/>
-            <div width="90%" height="fit" layout="horizontal-row" align="center">
-                <label width="10%" height="100%" text_align="right" text="Minutes"/>
-                <spacer width="1%" height="1"/>
-                <spinner id="time_target" style="input" width="16%" height="fit" align="center"
-                         wrap_around="true"/>
-                <spacer width="3%" height="1"/>
-                <label width="8%" height="100%" text_align="right" text="Laps"/>
-                <spacer width="1%" height="1"/>
-                <spinner id="laps" style="input" width="14%" height="fit" min_value="1"
-                         max_value="9" align="center"/>
-                <spacer width="3%" height="1"/>
-                <label width="8%" height="100%" text_align="right" text="Stake"/>
-                <spacer width="1%" height="1"/>
-                <spinner id="stake" style="input" width="16%" height="fit" align="center"
-                         wrap_around="true"/>
-            </div>
+
+
         </div>
         </div>
 
         <spacer width="100%" height="1%"/>
         <div width="94%" height="9%" layout="horizontal-row" align="center">
-            <button id="create_back" style="secondary" font="emphasis" width="26%" height="100%"
+            <button id="create_back" style="secondary" font="emphasis" width="48%" height="100%"
                     text="Back"/>
+            <spacer width="4%" height="1"/>
+            <button id="create_next" style="primary" font="emphasis" width="48%" height="100%"
+                    text="Next"/>
         </div>
         <spacer width="100%" height="2%"/>
     </div>

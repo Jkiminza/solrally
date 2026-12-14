@@ -63,6 +63,21 @@ void MultiplayerKartSelection::init()
 }   // init
 
 // ---------------------------------------------------------------------------
+bool MultiplayerKartSelection::onEscapePressed()
+{
+    MultiplayerLobby* lobby = MultiplayerLobby::getShared();
+    if (lobby != NULL)
+    {
+        lobby->onKartPickerCancelled();
+        // Pop back to lobby screen
+        if (GUIEngine::getCurrentScreen() == this)
+            StateManager::get()->popMenu();
+        return false;
+    }
+    return KartSelectionScreen::onEscapePressed();
+}   // onEscapePressed
+
+// ---------------------------------------------------------------------------
 void MultiplayerKartSelection::confirmSelection()
 {
     // The bridge hook is reachable from JavaScript at any time. If init hasn't

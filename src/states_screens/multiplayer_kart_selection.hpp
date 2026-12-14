@@ -28,6 +28,8 @@ public:
 
     /** Same path as the GUI's confirm button (used by the JS bridge). */
     void confirmSelection();
+
+    virtual bool onEscapePressed() OVERRIDE;
 };   // MultiplayerKartSelection
 
 #endif

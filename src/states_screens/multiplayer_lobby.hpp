@@ -65,6 +65,7 @@ private:
 
     GUIEngine::LabelWidget*        m_create_status;
     GUIEngine::LabelWidget*        m_create_step_label;
+    GUIEngine::ButtonWidget*       m_create_next;
     GUIEngine::Widget*             m_create_steps[3];
     GUIEngine::TextBoxWidget*      m_room_name;
     // Irrlicht element the Enter listener is currently attached to. Widget
@@ -199,6 +200,7 @@ public:
 
     /** Continue a create/join once the kart was chosen (auto/default kart). */
     void proceedAfterKartChoice(const std::string& kart);
+    void onKartPickerCancelled();
 
     /** Drive the create-room wizard step (0 name, 1 tracks, 2 mode/difficulty). */
     void setCreateStep(int step);
